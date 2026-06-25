@@ -203,7 +203,7 @@ export default function Navbar() {
                     <div className="relative group">
                       <button className="flex items-center gap-2 bg-rose-50 text-rose-600 px-4 py-2 rounded-full font-bold hover:bg-rose-100 transition-all border border-rose-100/50 cursor-pointer">
                         <span>📋</span>
-                        {rolId === 4 ? nombreUsuario : (rolId === 1 ? 'Admin' : rolId === 2 ? 'Ventas' : 'Reportes')}
+                        {rolId === 4 ? nombreUsuario : (rolId === 1 ? 'Admin' : rolId === 2 ? 'Ventas' : 'Supervisor')}
                         <span className="text-xs opacity-60">▼</span>
                       </button>
                       <div className="absolute hidden group-hover:block bg-white text-gray-800 rounded-2xl shadow-xl py-3 w-56 z-50 right-0 mt-1 border border-slate-100 overflow-hidden animate-fade-in">

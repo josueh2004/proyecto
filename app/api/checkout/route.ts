@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
     
-    const { datosCliente, items, total } = await request.json()
+    const { datosCliente, items, total, metodoPago, detallesPago } = await request.json()
     
     console.log('📝 Datos cliente:', datosCliente)
     console.log('📦 Items comprados:', items)
@@ -221,7 +221,7 @@ export async function POST(request: Request) {
       `).join('')
 
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
-      const invoicePdfUrl = `${siteUrl}/api/facturas/${factura.id}/pdf`
+      const invoicePdfUrl = `${siteUrl}/api/facturas/${factura.id}/pdf?metodo=${encodeURIComponent(metodoPago || 'Tarjeta de Crédito/Débito')}&detalles=${encodeURIComponent(detallesPago || 'Aprobado de forma ficticia')}`
 
       const emailHtml = `
         <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 650px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.08); border: 1px solid #f1f5f9;">
@@ -264,6 +264,16 @@ export async function POST(request: Request) {
                   <td style="padding: 4px 0; color: #64748b; font-weight: 600;">Teléfono:</td>
                   <td style="padding: 4px 0; color: #0f172a;">${datosCliente.telefono || 'No especificado'}</td>
                 </tr>
+                <tr>
+                  <td style="padding: 4px 0; color: #64748b; font-weight: 600;">Método Pago:</td>
+                  <td style="padding: 4px 0; color: #0f172a; font-weight: 700;">${metodoPago || 'Tarjeta de Crédito/Débito'}</td>
+                </tr>
+                ${detallesPago ? `
+                <tr>
+                  <td style="padding: 4px 0; color: #64748b; font-weight: 600;">Detalles Pago:</td>
+                  <td style="padding: 4px 0; color: #e11d48; font-weight: 700; font-family: monospace;">${detallesPago}</td>
+                </tr>
+                ` : ''}
               </table>
             </div>
 
@@ -318,6 +328,8 @@ export async function POST(request: Request) {
         folio: factura.folio,
         created_at: factura.created_at,
         total: total,
+        metodo_pago: metodoPago || 'Tarjeta de Crédito/Débito',
+        detalles_pago: detallesPago || 'Aprobado de forma ficticia',
         clientes: {
           nombre: datosCliente.nombre,
           rfc: datosCliente.rfc,

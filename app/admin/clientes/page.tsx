@@ -14,6 +14,7 @@ export default function AdminClientesPage() {
     const { data, error } = await supabase
       .from('clientes')
       .select('*')
+      .eq('idperfil', 4)
       .order('id', { ascending: false })
 
     if (!error) {

@@ -25,6 +25,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           telefono,
           email
         ),
+        pedidos (
+          estado
+        ),
         detalles_factura (
           id,
           cantidad,
@@ -41,6 +44,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (error || !factura) {
       return NextResponse.json({ error: 'Factura no encontrada' }, { status: 404 })
     }
+
+    const url = new URL(request.url)
+    const metodoPago = url.searchParams.get('metodo') || 'Tarjeta de Crédito/Débito'
+    const detallesPago = url.searchParams.get('detalles') || 'Aprobado de forma ficticia'
 
     const cliente = (factura as any).clientes || {}
     const detalles = (factura as any).detalles_factura || []
@@ -363,6 +370,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
               <strong>Fecha:</strong> ${fecha}<br>
               <strong>Lugar de Expedición:</strong> 01000
             </span>
+            ${(factura as any).pedidos?.estado === 'Pagado' ? `
+              <div style="margin-top: 8px; background-color: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; border-radius: 6px; padding: 4px; font-size: 9px; font-weight: 800; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">
+                🟢 PAGADA
+              </div>
+            ` : `
+              <div style="margin-top: 8px; background-color: #fff9db; color: #f08c00; border: 1px solid #ffe066; border-radius: 6px; padding: 4px; font-size: 9px; font-weight: 800; text-align: center; text-transform: uppercase; letter-spacing: 0.5px;">
+                🟡 PENDIENTE
+              </div>
+            `}
           </div>
         </div>
         
@@ -385,6 +401,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             <div class="info-row">
               <span class="info-label">Teléfono:</span>
               <span class="info-value">${cliente.telefono || 'No especificado'}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Método Pago:</span>
+              <span class="info-value" style="font-weight: 700;">${metodoPago}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Detalles:</span>
+              <span class="info-value" style="color: #f43f5e; font-weight: 700; font-family: monospace;">${detallesPago}</span>
             </div>
           </div>
         </div>

@@ -171,6 +171,19 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#f43f5e'
   },
+  paidBadge: {
+    backgroundColor: '#e8f5e9',
+    color: '#2e7d32',
+    borderWidth: 1,
+    borderColor: '#a5d6a7',
+    borderRadius: 4,
+    padding: 4,
+    fontSize: 8,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginTop: 6,
+    textTransform: 'uppercase'
+  },
   footer: { 
     position: 'absolute',
     bottom: 25,
@@ -189,11 +202,8 @@ export default function FacturaPDF({ factura }: { factura: any }) {
   const cliente = factura.clientes || {}
   const detalles = factura.detalles_factura || []
   
-  // Calculate IVA 16% desglosado
-  let subtotalAcumulado = 0
-  let ivaTotal = 0
-
-  const filas = detalles.map((detalle: any) => {
+  // Calculate IVA 16% desglosado y filas sin reasignar variables externas
+  const { subtotalAcumulado, ivaTotal, filas } = detalles.reduce((acc: any, detalle: any) => {
     const cantidad = detalle.cantidad || 1
     const precioConIva = detalle.precio || 0
     const importeConIva = detalle.subtotal || (cantidad * precioConIva)
@@ -202,17 +212,19 @@ export default function FacturaPDF({ factura }: { factura: any }) {
     const importeSinIva = parseFloat((importeConIva / 1.16).toFixed(2))
     const ivaConcepto = parseFloat((importeConIva - importeSinIva).toFixed(2))
     
-    subtotalAcumulado += importeSinIva
-    ivaTotal += ivaConcepto
-
-    return {
+    acc.subtotalAcumulado += importeSinIva
+    acc.ivaTotal += ivaConcepto
+    
+    acc.filas.push({
       nombre: detalle.productos?.nombre || 'Juguete',
       cantidad,
       precioSinIva: valorUnitarioSinIva,
       subtotalSinIva: importeSinIva,
       totalConIva: importeConIva
-    }
-  })
+    })
+    
+    return acc
+  }, { subtotalAcumulado: 0, ivaTotal: 0, filas: [] })
 
   const totalCalculado = subtotalAcumulado + ivaTotal
   const fecha = new Date(factura.created_at || factura.creado_en || new Date()).toLocaleDateString('es-MX')
@@ -235,6 +247,9 @@ export default function FacturaPDF({ factura }: { factura: any }) {
             <Text style={styles.folioLabel}>Factura de Venta</Text>
             <Text style={styles.folioVal}>{factura.folio}</Text>
             <Text style={styles.folioDate}>Fecha: {fecha}</Text>
+            {factura.estado_pago === 'Pagado' && (
+              <Text style={styles.paidBadge}>PAGADA</Text>
+            )}
           </View>
         </View>
 
@@ -251,6 +266,12 @@ export default function FacturaPDF({ factura }: { factura: any }) {
                 <Text style={styles.infoLabel}>RFC:</Text>
                 <Text style={styles.infoValue}>{(cliente.rfc || 'XAXX010101000').toUpperCase()}</Text>
               </View>
+              {factura.metodo_pago && (
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Método Pago:</Text>
+                  <Text style={styles.infoValue}>{factura.metodo_pago}</Text>
+                </View>
+              )}
             </View>
             <View style={styles.clientCol}>
               <View style={styles.infoRow}>
@@ -261,6 +282,12 @@ export default function FacturaPDF({ factura }: { factura: any }) {
                 <Text style={styles.infoLabel}>Teléfono:</Text>
                 <Text style={styles.infoValue}>{cliente.telefono || 'No especificado'}</Text>
               </View>
+              {factura.detalles_pago && (
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Detalles:</Text>
+                  <Text style={[styles.infoValue, { color: '#f43f5e', fontWeight: 'bold' }]}>{factura.detalles_pago}</Text>
+                </View>
+              )}
             </View>
           </View>
         </View>

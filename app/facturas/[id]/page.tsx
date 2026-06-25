@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import { useCartStore } from '@/store/cartStore'
 
 type Factura = {
   id: number
@@ -41,14 +42,27 @@ export default function FacturaPage() {
   const [factura, setFactura] = useState<Factura | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  
+  const { clearCart } = useCartStore()
+  
+  // Estado para recuperar detalles del pago desde localStorage
+  const [paymentInfo, setPaymentInfo] = useState<{
+    metodo: string
+    detalles: string
+    id?: string
+    referenciaTransferencia?: string
+    referenciaOxxo?: string
+  } | null>(null)
 
+  const [downloadTriggered, setDownloadTriggered] = useState(false)
+
+  // 1. Cargar datos de la factura
   useEffect(() => {
     const cargarFactura = async () => {
       setLoading(true)
       setError('')
       
       try {
-        // Obtener factura con relaciones
         const { data, error: facturaError } = await supabase
           .from('facturas')
           .select(`
@@ -82,7 +96,6 @@ export default function FacturaPage() {
         
         if (facturaError) throw facturaError
         
-        // Asignar los datos con el tipo correcto
         setFactura(data as unknown as Factura)
       } catch (err: any) {
         console.error('Error:', err)
@@ -94,180 +107,162 @@ export default function FacturaPage() {
     
     if (facturaId) {
       cargarFactura()
+      
+      // Recuperar método de pago de localStorage
+      const stored = localStorage.getItem(`payment_${facturaId}`)
+      if (stored) {
+        try {
+          setPaymentInfo(JSON.parse(stored))
+        } catch (e) {
+          console.error('Error parsing payment info:', e)
+        }
+      }
     }
   }, [facturaId])
 
+  // 2. Disparar la descarga automática del PDF una sola vez al cargar la factura
+  useEffect(() => {
+    if (factura && !downloadTriggered) {
+      setDownloadTriggered(true)
+      
+      // Limpiar el carrito de compras ya que el pedido y factura se cargaron
+      clearCart()
+      
+      const metodo = paymentInfo?.metodo || 'Tarjeta de Crédito/Débito'
+      const detalles = paymentInfo?.detalles || 'Aprobado de forma ficticia'
+      
+      const timer = setTimeout(() => {
+        // Abrir la ventana de impresión/PDF
+        window.open(
+          `/api/facturas/${factura.id}/pdf?metodo=${encodeURIComponent(metodo)}&detalles=${encodeURIComponent(detalles)}`,
+          '_blank'
+        )
+      }, 1500) // Delay sutil para una mejor experiencia de usuario
+
+      return () => clearTimeout(timer)
+    }
+  }, [factura, downloadTriggered, paymentInfo, clearCart])
+
   if (loading) {
     return (
-      <div className="container mx-auto p-4 text-center">
-        <p className="text-gray-500">Cargando factura...</p>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-12 h-12 border-4 border-rose-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-slate-500 font-bold text-sm">Procesando tu comprobante...</p>
+        </div>
       </div>
     )
   }
 
   if (error || !factura) {
     return (
-      <div className="container mx-auto p-4 text-center">
-        <h1 className="text-2xl font-bold text-red-500 mb-4">Error</h1>
-        <p className="text-gray-600">{error || 'Factura no encontrada'}</p>
-        <Link href="/" className="mt-4 inline-block bg-rose-500 text-white px-4 py-2 rounded-lg">
-          Volver al inicio
-        </Link>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-lg border border-slate-100 text-center space-y-6">
+          <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center text-3xl mx-auto">⚠️</div>
+          <h1 className="text-xl font-black text-slate-800">Error al Cargar Factura</h1>
+          <p className="text-slate-500 font-medium text-sm leading-relaxed">{error || 'La factura solicitada no existe o no tienes permisos para verla.'}</p>
+          <Link href="/" className="inline-block w-full bg-rose-500 hover:bg-rose-600 text-white font-extrabold py-3.5 px-6 rounded-2xl transition-all duration-200 shadow-lg shadow-rose-100">
+            Volver al inicio
+          </Link>
+        </div>
       </div>
     )
   }
 
-  const fecha = new Date(factura.created_at).toLocaleDateString('es-MX', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+  // Formatear la fecha como DD/MM/YYYY exacto como en el screenshot
+  const dateObj = new Date(factura.created_at)
+  const day = String(dateObj.getDate()).padStart(2, '0')
+  const month = String(dateObj.getMonth() + 1).padStart(2, '0')
+  const year = dateObj.getFullYear()
+  const fechaSimple = `${day}/${month}/${year}`
 
-  const handleImprimir = () => {
-    window.print()
-  }
-
-  // Datos del cliente con valores por defecto
   const cliente = factura.clientes || {
-    nombre: 'No especificado',
-    rfc: 'No especificado',
-    direccion: 'No especificada',
-    telefono: 'No especificado',
-    email: 'No especificado'
+    nombre: 'PÚBLICO EN GENERAL',
+    rfc: 'XAXX010101000'
   }
 
-  const pedido = factura.pedidos || {
-    numero: 'No disponible',
-    estado: 'Pendiente'
-  }
-
-  const detalles = factura.detalles_factura || []
+  const paymentMethod = paymentInfo?.metodo || 'Tarjeta de Crédito/Débito'
+  const paymentDetails = paymentInfo?.detalles || 'Aprobado de forma ficticia'
 
   return (
-    <div className="container mx-auto p-4 max-w-4xl">
-      {/* Botones de acción (solo se muestran en pantalla, no en impresión) */}
-      <div className="flex justify-end gap-4 mb-4 print:hidden">
-        <button
-          onClick={handleImprimir}
-          className="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 cursor-pointer"
-        >
-          🖨️ Imprimir / Guardar PDF
-        </button>
-        <Link
-          href="/"
-          className="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600"
-        >
-          ← Volver al inicio
-        </Link>
-      </div>
-
-      {/* Factura */}
-      <div className="bg-white rounded-xl shadow-md overflow-hidden print:shadow-none">
-        {/* Encabezado */}
-        <div className="bg-rose-500 text-white p-6 text-center">
-          <h1 className="text-3xl font-bold">🎈 Juguetería Feliz</h1>
-          <p className="text-rose-100">Factura de venta</p>
-        </div>
+    <div className="min-h-[85vh] bg-slate-50/40 flex items-center justify-center p-4 sm:p-6 md:p-10 py-16 animate-fade-in">
+      <div className="w-full max-w-xl bg-white rounded-3xl p-8 sm:p-12 shadow-xl shadow-slate-100/50 border border-slate-100/80 text-center flex flex-col items-center gap-6">
         
-        <div className="p-6">
-          {/* Información de la factura */}
-          <div className="flex justify-between items-start mb-6 pb-4 border-b">
-            <div>
-              <p className="text-gray-500 text-sm">Folio</p>
-              <p className="text-xl font-bold text-rose-500">{factura.folio}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-gray-500 text-sm">Fecha de emisión</p>
-              <p className="font-semibold">{fecha}</p>
-            </div>
-          </div>
+        {/* Círculo del Popper de Confeti */}
+        <div className="w-24 h-24 rounded-full bg-[#e8f5e9] flex items-center justify-center shadow-inner relative animate-bounce">
+          <span className="text-5xl">🎉</span>
+        </div>
+
+        {/* Título de Agradecimiento */}
+        <div className="space-y-2.5">
+          <h1 className="text-3xl sm:text-4xl font-black text-slate-800 tracking-tight leading-tight">
+            ¡Muchas gracias por tu compra!
+          </h1>
+          <p className="text-slate-500 font-semibold text-sm max-w-sm mx-auto leading-relaxed">
+            Tu pedido ha sido registrado con éxito en nuestro sistema.
+          </p>
+        </div>
+
+        {/* Tarjeta: Resumen de Facturación */}
+        <div className="w-full bg-slate-50/50 rounded-2xl p-6 border border-slate-100 text-left space-y-4">
+          <h3 className="text-base font-black text-slate-800 flex items-center gap-2 border-b border-slate-200/60 pb-3">
+            📋 Resumen de Facturación
+          </h3>
           
-          {/* Datos del cliente */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
-            <div>
-              <p className="text-gray-500 text-sm">Cliente</p>
-              <p className="font-semibold">{cliente.nombre}</p>
+          <div className="space-y-3.5 text-xs font-bold text-slate-600">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-400 font-semibold">Folio de Factura:</span>
+              <span className="text-rose-500 font-extrabold">{factura.folio}</span>
             </div>
-            <div>
-              <p className="text-gray-500 text-sm">RFC</p>
-              <p className="font-semibold">{cliente.rfc}</p>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-400 font-semibold">Fecha:</span>
+              <span className="text-slate-700 font-bold">{fechaSimple}</span>
             </div>
-            <div className="md:col-span-2">
-              <p className="text-gray-500 text-sm">Dirección</p>
-              <p className="font-semibold">{cliente.direccion}</p>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-400 font-semibold">Cliente:</span>
+              <span className="text-slate-700 truncate max-w-[240px] text-right font-bold" title={cliente.nombre || 'Público en General'}>
+                {(cliente.nombre || 'PÚBLICO EN GENERAL').toLowerCase()}
+              </span>
             </div>
-            <div>
-              <p className="text-gray-500 text-sm">Teléfono</p>
-              <p className="font-semibold">{cliente.telefono}</p>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-400 font-semibold">Método de Pago:</span>
+              <span className="text-slate-700 font-bold text-right">{paymentMethod}</span>
             </div>
-            <div>
-              <p className="text-gray-500 text-sm">Email</p>
-              <p className="font-semibold">{cliente.email}</p>
-            </div>
-            <div>
-              <p className="text-gray-500 text-sm">Pedido</p>
-              <p className="font-semibold">{pedido.numero}</p>
-            </div>
-          </div>
-          
-          {/* Tabla de productos */}
-          {detalles.length > 0 ? (
-            <>
-              <table className="w-full mb-6">
-                <thead className="bg-gray-100">
-                  <tr>
-                    <th className="p-3 text-left">Producto</th>
-                    <th className="p-3 text-right">Cantidad</th>
-                    <th className="p-3 text-right">Precio</th>
-                    <th className="p-3 text-right">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detalles.map((detalle) => (
-                    <tr key={detalle.id} className="border-b">
-                      <td className="p-3">{detalle.productos?.nombre || 'Producto'}</td>
-                      <td className="p-3 text-right">{detalle.cantidad}</td>
-                      <td className="p-3 text-right">${detalle.precio.toFixed(2)}</td>
-                      <td className="p-3 text-right font-semibold">${detalle.subtotal.toFixed(2)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          ) : (
-            <div className="text-center py-8 text-gray-500">
-              No hay productos en esta factura
-            </div>
-          )}
-          
-          {/* Total */}
-          <div className="border-t pt-4">
-            <div className="flex justify-end">
-              <div className="w-64">
-                <div className="flex justify-between text-lg font-bold">
-                  <span>Total:</span>
-                  <span className="text-rose-500 text-2xl">${factura.total.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm text-gray-500 mt-2">
-                  <span>Estado del pedido:</span>
-                  <span className={`font-semibold ${
-                    pedido.estado === 'Pagado' ? 'text-green-600' : 'text-yellow-600'
-                  }`}>
-                    {pedido.estado}
-                  </span>
-                </div>
+            {paymentDetails && (
+              <div className="flex justify-between items-center border-t border-slate-200/30 pt-2 text-[11px]">
+                <span className="text-slate-400 font-medium">Detalles de Pago:</span>
+                <span className="text-rose-500 font-mono font-extrabold text-right">{paymentDetails}</span>
               </div>
+            )}
+            <div className="flex justify-between items-baseline border-t border-slate-200/80 pt-4 mt-1">
+              <span className="text-slate-800 text-sm font-extrabold">Total Pagado:</span>
+              <span className="text-2xl font-black text-emerald-600">${factura.total.toFixed(2)}</span>
             </div>
-          </div>
-          
-          {/* Mensaje de agradecimiento */}
-          <div className="mt-8 text-center text-gray-500 text-sm border-t pt-6">
-            <p>¡Gracias por su compra!</p>
-            <p>Este documento es un comprobante fiscal digital.</p>
           </div>
         </div>
+
+        {/* Banner de Descarga Iniciada */}
+        <div className="w-full bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-2xl p-4 font-semibold text-xs text-center flex items-center justify-center gap-1.5 shadow-sm">
+          <span>✨</span> ¡Descarga iniciada! Si no comenzó, puedes usar el botón de arriba.
+        </div>
+
+        {/* Botones de Acción */}
+        <div className="flex flex-col sm:flex-row gap-4 w-full justify-center mt-2">
+          <a
+            href={`/api/facturas/${factura.id}/pdf?metodo=${encodeURIComponent(paymentMethod)}&detalles=${encodeURIComponent(paymentDetails)}`}
+            target="_blank"
+            className="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-extrabold py-4 px-6 rounded-3xl shadow-lg shadow-rose-100 hover:shadow-xl hover:shadow-rose-200 transition-all duration-200 flex items-center justify-center gap-2 text-center text-sm cursor-pointer"
+          >
+            <span>📥</span> Descargar Factura (PDF)
+          </a>
+          <Link
+            href="/"
+            className="flex-1 border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-600 font-extrabold py-4 px-6 rounded-3xl transition-all duration-200 flex items-center justify-center gap-2 text-center text-sm bg-white"
+          >
+            Seguir Comprando
+          </Link>
+        </div>
+
       </div>
     </div>
   )

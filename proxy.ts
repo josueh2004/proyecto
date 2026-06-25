@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function proxy(req: NextRequest) {
   let response = NextResponse.next()
 
-  // Crear cliente de Supabase optimizado para el Proxy/Middleware
+  // Crear cliente de Supabase optimizado para el Proxy
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

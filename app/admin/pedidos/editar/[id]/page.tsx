@@ -21,12 +21,27 @@ export default async function EditarPedidoPage({ params }: { params: Promise<{ i
 
   async function actualizarPedido(formData: FormData) {
     'use server'
+    const estado = formData.get('estado') as string
     await supabase.from('pedidos').update({
       numero: formData.get('numero'),
       cliente_id: parseInt(formData.get('cliente_id') as string),
-      estado: formData.get('estado'),
+      estado: estado,
       total: parseFloat(formData.get('total') as string)
     }).eq('id', id)
+    
+    if (estado === 'Pagado') {
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+      try {
+        await fetch(`${siteUrl}/api/send-payment-email`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pedidoId: parseInt(id) })
+        })
+      } catch (err) {
+        console.error('Error sending payment notification:', err)
+      }
+    }
+    
     redirect('/admin/pedidos')
   }
 
